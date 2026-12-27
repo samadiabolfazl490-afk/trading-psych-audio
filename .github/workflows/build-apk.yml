@@ -28,13 +28,52 @@ jobs:
           rm -rf android .android .gradle build
           flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
 
-      - name: Dependencies
-        run: flutter pub get
-
-      - name: Check pubspec for old/broken audio plugins
+      - name: Pin Kotlin & Gradle via init script
         shell: bash
         run: |
-          grep -nE "audio|sound|player|kotlin" pubspec.yaml || true
+          set -e
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/kotlin-fix.gradle"
+          gradle.beforeProject { project ->
+              project.ext.set("kotlin_version", "1.9.24")
+          }
+          EOF
+
+          cat <<'EOF' > android/build.gradle
+          buildscript {
+              ext.kotlin_version = '1.9.24'
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.3.2'
+                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'
+              }
+          }
+
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.buildDir = '../build'
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects {
+              project.evaluationDependsOn(':app')
+          }
+
+          tasks.register('clean', Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+
+      - name: Dependencies
+        run: flutter pub get
 
       - name: Build APK
         run: flutter build apk --release --no-tree-shake-icons
