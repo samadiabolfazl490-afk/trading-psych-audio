@@ -21,62 +21,20 @@ jobs:
           flutter-version: "3.24.0"
           channel: "stable"
 
-      - name: Fresh Android scaffold
+      - name: Build in clean isolated directory
         shell: bash
         run: |
           set -e
-          rm -rf android .android .gradle build
+          rm -rf /tmp/apk_build
+          mkdir -p /tmp/apk_build
+          cp pubspec.yaml /tmp/apk_build/
+          cp -r lib /tmp/apk_build/
+          cd /tmp/apk_build
           flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
-
-      - name: Pin Kotlin & Gradle via init script
-        shell: bash
-        run: |
-          set -e
-          mkdir -p "$HOME/.gradle/init.d"
-          cat <<'EOF' > "$HOME/.gradle/init.d/kotlin-fix.gradle"
-          gradle.beforeProject { project ->
-              project.ext.set("kotlin_version", "1.9.24")
-          }
-          EOF
-
-          cat <<'EOF' > android/build.gradle
-          buildscript {
-              ext.kotlin_version = '1.9.24'
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-              dependencies {
-                  classpath 'com.android.tools.build:gradle:8.3.2'
-                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'
-              }
-          }
-
-          allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.buildDir = '../build'
-          subprojects {
-              project.buildDir = "${rootProject.buildDir}/${project.name}"
-          }
-          subprojects {
-              project.evaluationDependsOn(':app')
-          }
-
-          tasks.register('clean', Delete) {
-              delete rootProject.buildDir
-          }
-          EOF
-
-      - name: Dependencies
-        run: flutter pub get
-
-      - name: Build APK
-        run: flutter build apk --release --no-tree-shake-icons
+          flutter pub get
+          flutter build apk --release --no-tree-shake-icons
+          mkdir -p "$GITHUB_WORKSPACE/build/app/outputs/flutter-apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk"
 
       - uses: actions/upload-artifact@v4
         with:
