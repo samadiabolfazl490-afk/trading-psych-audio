@@ -21,12 +21,14 @@ jobs:
       - run: flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
       - shell: bash
         run: |
-          if [ -f android/build.gradle ]; then
-            sed -i "/ext\.kotlin_version/d" android/build.gradle
-          fi
-          if [ -f android/settings.gradle ]; then
-            sed -i "s/org\.jetbrains\.kotlin\.android\" version \"[^\"]*\"/org.jetbrains.kotlin.android\" version \"1.9.24\"/g" android/settings.gradle
-          fi
+          python3 -c '
+          import glob
+          for p in glob.glob("android/**/*.gradle*", recursive=True):
+              txt = open(p, encoding="utf-8").read()
+              txt = txt.replace("<latest-version>", "1.9.24")
+              txt = "\n".join(line for line in txt.splitlines() if "ext.kotlin_version" not in line)
+              open(p, "w", encoding="utf-8").write(txt + "\n")
+          '
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
