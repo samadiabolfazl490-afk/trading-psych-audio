@@ -31,17 +31,18 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      - name: Locate and patch latest-version placeholders
+      - name: Find exact source of latest-version
+        shell: bash
+        run: |
+          grep -rnI "latest-version" . "$HOME/.pub-cache" 2>/dev/null | head -n 40 || true
+
+      - name: Patch all occurrences in project and pub-cache
         shell: bash
         run: |
           python3 - <<'PY'
-          import pathlib, re
+          import pathlib
 
-          roots = [
-              pathlib.Path("."),
-              pathlib.Path.home(),
-              pathlib.Path("/opt"),
-          ]
+          roots = [pathlib.Path("."), pathlib.Path.home() / ".pub-cache"]
           skip_dirs = {".git", "build", ".dart_tool"}
           patched = 0
 
@@ -51,17 +52,19 @@ jobs:
               for path in root.rglob("*"):
                   if any(part in skip_dirs for part in path.parts):
                       continue
-                  if not path.is_file() or path.suffix not in {".gradle", ".kts", ".groovy", ".properties"}:
+                  if not path.is_file():
                       continue
                   try:
-                      text = path.read_text(encoding="utf-8", errors="ignore")
-                  except Exception:
-                      continue
-                  if "<latest-version>" in text:
-                      new_text = re.sub(r"<latest-version>", "1.9.24", text)
+                      raw = path.read_bytes()
+                      if b"<latest-version>" not in raw:
+                          continue
+                      text = raw.decode("utf-8", errors="ignore")
+                      new_text = text.replace("<latest-version>", "1.9.24")
                       path.write_text(new_text, encoding="utf-8")
                       print(f"PATCHED: {path}")
                       patched += 1
+                  except Exception:
+                      continue
 
           print(f"Total patched files: {patched}")
           PY
