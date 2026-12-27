@@ -10,28 +10,75 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
+          distribution: temurin
           java-version: "17"
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.0"
-          channel: "stable"
-      - run: flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
-      - shell: bash
+          channel: stable
+
+      - name: Prepare Flutter project & Android files
+        shell: bash
         run: |
-          python3 -c '
-          import glob
-          for p in glob.glob("android/**/*.gradle*", recursive=True):
-              txt = open(p, encoding="utf-8").read()
-              txt = txt.replace("<latest-version>", "1.9.24")
-              txt = "\n".join(line for line in txt.splitlines() if "ext.kotlin_version" not in line)
-              open(p, "w", encoding="utf-8").write(txt + "\n")
-          '
-      - run: flutter pub get
-      - run: flutter build apk --release
+          set -e
+          flutter create --force --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
+
+          cat <<'EOF' > android/build.gradle
+          buildscript {
+              ext.kotlin_version = '1.9.24'
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.3.2'
+                  classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+              }
+          }
+
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.buildDir = "../build"
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects {
+              project.evaluationDependsOn(":app")
+          }
+
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+
+          python3 - <<'PY'
+          import pathlib, re
+          for p in pathlib.Path("android").rglob("*"):
+              if p.is_file() and p.suffix in {".gradle", ".kts", ".properties", ".xml"}:
+                  txt = p.read_text(encoding="utf-8", errors="ignore")
+                  if "<latest-version>" in txt or "ext.kotlin_version" in txt:
+                      txt = txt.replace("<latest-version>", "1.9.24")
+                      txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]*['\"]", "ext.kotlin_version = '1.9.24'", txt)
+                      p.write_text(txt, encoding="utf-8")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
       - uses: actions/upload-artifact@v4
         with:
           name: trading-psych-audio-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
