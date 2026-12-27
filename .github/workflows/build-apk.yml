@@ -31,50 +31,36 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      - name: Sanitize Kotlin version placeholders
+      - name: Locate and patch latest-version placeholders
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, pathlib, re
+          import pathlib, re
 
-          search_roots = [pathlib.Path("android")]
-          flutter_root = os.environ.get("FLUTTER_ROOT")
-          if flutter_root:
-              p = pathlib.Path(flutter_root) / ".pub-cache"
-              if p.exists():
-                  search_roots.append(p)
-          pub_cache = os.environ.get("PUB_CACHE")
-          if pub_cache and pathlib.Path(pub_cache).exists():
-              search_roots.append(pathlib.Path(pub_cache))
-          home_cache = pathlib.Path.home() / ".pub-cache"
-          if home_cache.exists():
-              search_roots.append(home_cache)
-
-          patterns = {".gradle", ".kts"}
+          roots = [
+              pathlib.Path("."),
+              pathlib.Path.home(),
+              pathlib.Path("/opt"),
+          ]
+          skip_dirs = {".git", "build", ".dart_tool"}
           patched = 0
-          seen = set()
 
-          for root in search_roots:
+          for root in roots:
+              if not root.exists():
+                  continue
               for path in root.rglob("*"):
-                  if not path.is_file() or path.suffix not in patterns:
+                  if any(part in skip_dirs for part in path.parts):
                       continue
-                  real = str(path.resolve())
-                  if real in seen:
+                  if not path.is_file() or path.suffix not in {".gradle", ".kts", ".groovy", ".properties"}:
                       continue
-                  seen.add(real)
                   try:
-                      text = path.read_text(encoding="utf-8")
+                      text = path.read_text(encoding="utf-8", errors="ignore")
                   except Exception:
                       continue
-                  new_text = re.sub(r"<latest-version>", "1.9.24", text)
-                  new_text = re.sub(
-                      r"(ext\.kotlin_version\s*=\s*)['\"][^'\"]*['\"]",
-                      r"\1'1.9.24'",
-                      new_text,
-                  )
-                  if new_text != text:
-                      print(f"PATCHED: {path}")
+                  if "<latest-version>" in text:
+                      new_text = re.sub(r"<latest-version>", "1.9.24", text)
                       path.write_text(new_text, encoding="utf-8")
+                      print(f"PATCHED: {path}")
                       patched += 1
 
           print(f"Total patched files: {patched}")
