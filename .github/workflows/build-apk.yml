@@ -19,6 +19,14 @@ jobs:
           flutter-version: "3.24.0"
           channel: "stable"
       - run: flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
+      - shell: bash
+        run: |
+          if [ -f android/build.gradle ]; then
+            sed -i "/ext\.kotlin_version/d" android/build.gradle
+          fi
+          if [ -f android/settings.gradle ]; then
+            sed -i "s/org\.jetbrains\.kotlin\.android\" version \"[^\"]*\"/org.jetbrains.kotlin.android\" version \"1.9.24\"/g" android/settings.gradle
+          fi
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
