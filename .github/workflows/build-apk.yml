@@ -18,9 +18,8 @@ jobs:
       - run: flutter pub get
       - shell: bash
         run: |
-          flutter build apk --release --stacktrace > build.log 2>&1 || true
-          tail -n 60 build.log
-          grep -iE "FAILURE|error:|Exception|Caused by" build.log | tail -n 30 || true
+          flutter build apk --release > build.log 2>&1 || true
+          grep -iE "FAILURE|error:|Exception|Caused by|Could not|Missing|SDK|Kotlin|Gradle" build.log | tail -n 35 || true
           test -f build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
