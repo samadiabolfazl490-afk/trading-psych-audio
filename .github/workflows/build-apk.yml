@@ -31,6 +31,37 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
+      - name: Fix plugin Kotlin version placeholders
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+
+          roots = [pathlib.Path("android")]
+          for env_key in ("PUB_CACHE", "HOME"):
+              val = os.environ.get(env_key)
+              if val:
+                  p = pathlib.Path(val)
+                  if env_key == "HOME":
+                      p = p / ".pub-cache"
+                  if p.exists():
+                      roots.append(p)
+
+          patched = 0
+          for root in roots:
+              for path in root.rglob("build.gradle"):
+                  try:
+                      text = path.read_text(encoding="utf-8")
+                  except Exception:
+                      continue
+                  if "<latest-version>" in text:
+                      print(f"PATCHED: {path}")
+                      text = text.replace("<latest-version>", "1.9.24")
+                      path.write_text(text, encoding="utf-8")
+                      patched += 1
+          print(f"Total patched files: {patched}")
+          PY
+
       - name: Build APK
         run: flutter build apk --release --no-tree-shake-icons
 
