@@ -31,34 +31,52 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      - name: Fix plugin Kotlin version placeholders
+      - name: Sanitize Kotlin version placeholders
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, pathlib
+          import os, pathlib, re
 
-          roots = [pathlib.Path("android")]
-          for env_key in ("PUB_CACHE", "HOME"):
-              val = os.environ.get(env_key)
-              if val:
-                  p = pathlib.Path(val)
-                  if env_key == "HOME":
-                      p = p / ".pub-cache"
-                  if p.exists():
-                      roots.append(p)
+          search_roots = [pathlib.Path("android")]
+          flutter_root = os.environ.get("FLUTTER_ROOT")
+          if flutter_root:
+              p = pathlib.Path(flutter_root) / ".pub-cache"
+              if p.exists():
+                  search_roots.append(p)
+          pub_cache = os.environ.get("PUB_CACHE")
+          if pub_cache and pathlib.Path(pub_cache).exists():
+              search_roots.append(pathlib.Path(pub_cache))
+          home_cache = pathlib.Path.home() / ".pub-cache"
+          if home_cache.exists():
+              search_roots.append(home_cache)
 
+          patterns = {".gradle", ".kts"}
           patched = 0
-          for root in roots:
-              for path in root.rglob("build.gradle"):
+          seen = set()
+
+          for root in search_roots:
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix not in patterns:
+                      continue
+                  real = str(path.resolve())
+                  if real in seen:
+                      continue
+                  seen.add(real)
                   try:
                       text = path.read_text(encoding="utf-8")
                   except Exception:
                       continue
-                  if "<latest-version>" in text:
+                  new_text = re.sub(r"<latest-version>", "1.9.24", text)
+                  new_text = re.sub(
+                      r"(ext\.kotlin_version\s*=\s*)['\"][^'\"]*['\"]",
+                      r"\1'1.9.24'",
+                      new_text,
+                  )
+                  if new_text != text:
                       print(f"PATCHED: {path}")
-                      text = text.replace("<latest-version>", "1.9.24")
-                      path.write_text(text, encoding="utf-8")
+                      path.write_text(new_text, encoding="utf-8")
                       patched += 1
+
           print(f"Total patched files: {patched}")
           PY
 
