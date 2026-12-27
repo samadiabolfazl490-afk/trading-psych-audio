@@ -10,17 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.0"
           channel: "stable"
       - run: flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
       - run: flutter pub get
-      - shell: bash
-        run: |
-          flutter build apk --release > build.log 2>&1 || true
-          grep -iE "FAILURE|error:|Exception|Caused by|Could not|Missing|SDK|Kotlin|Gradle" build.log | tail -n 35 || true
-          test -f build/app/outputs/flutter-apk/app-release.apk
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: trading-psych-audio-apk
