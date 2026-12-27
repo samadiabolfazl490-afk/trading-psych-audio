@@ -31,43 +31,10 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      - name: Find exact source of latest-version
+      - name: Check pubspec for old/broken audio plugins
         shell: bash
         run: |
-          grep -rnI "latest-version" . "$HOME/.pub-cache" 2>/dev/null | head -n 40 || true
-
-      - name: Patch all occurrences in project and pub-cache
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import pathlib
-
-          roots = [pathlib.Path("."), pathlib.Path.home() / ".pub-cache"]
-          skip_dirs = {".git", "build", ".dart_tool"}
-          patched = 0
-
-          for root in roots:
-              if not root.exists():
-                  continue
-              for path in root.rglob("*"):
-                  if any(part in skip_dirs for part in path.parts):
-                      continue
-                  if not path.is_file():
-                      continue
-                  try:
-                      raw = path.read_bytes()
-                      if b"<latest-version>" not in raw:
-                          continue
-                      text = raw.decode("utf-8", errors="ignore")
-                      new_text = text.replace("<latest-version>", "1.9.24")
-                      path.write_text(new_text, encoding="utf-8")
-                      print(f"PATCHED: {path}")
-                      patched += 1
-                  except Exception:
-                      continue
-
-          print(f"Total patched files: {patched}")
-          PY
+          grep -nE "audio|sound|player|kotlin" pubspec.yaml || true
 
       - name: Build APK
         run: flutter build apk --release --no-tree-shake-icons
