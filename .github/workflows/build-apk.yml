@@ -16,9 +16,12 @@ jobs:
           channel: "stable"
       - run: flutter create --platforms=android --project-name trading_psych_audio --org com.example.tradingpsych .
       - run: flutter pub get
-      - run: |
-          set -o pipefail
-          flutter build apk --release --stacktrace 2>&1 | tee build.log | grep -iE "error|exception|failure|failed|incompatible|sdk|manifest|kotlin|gradle" | tail -n 30
+      - shell: bash
+        run: |
+          flutter build apk --release --stacktrace > build.log 2>&1 || true
+          tail -n 60 build.log
+          grep -iE "FAILURE|error:|Exception|Caused by" build.log | tail -n 30 || true
+          test -f build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: trading-psych-audio-apk
